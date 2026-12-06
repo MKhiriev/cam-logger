@@ -28,36 +28,3 @@ go run ./cmd/fetchtiles -lat 55.7558 -lon 37.6173 -radius 1.5 -zooms 15,16,17 -o
 ```
 
 Также внутри самого приложения есть кнопка **`Кеш`** на карте, которая скачивает район `1.2 км` вокруг текущей точки прямо в `Documents/tiles/`.
-
----
-
-## Установка на iPhone 13 через Xcode (бесплатный Apple ID)
-
-В проекте уже настроен Xcode-проект [`ios/CamLogger.xcodeproj`](ios/CamLogger.xcodeproj), который автоматически запускает кросс-компиляцию Go (`GOOS=ios GOARCH=arm64`) и собирает `.app`-бандл со всеми правами `CoreLocation` и фонового звука.
-
-1. Откройте проект в Xcode:
-   ```bash
-   open /Users/rasul/Documents/antigravity/kind-goodall/cam-logger/ios/CamLogger.xcodeproj
-   ```
-2. Войдите в Apple ID в **Xcode → Settings → Accounts**.
-3. Слева выберите проект **CamLogger** → таргет **CamLogger** → вкладка **Signing & Capabilities**:
-   - Включите **Automatically manage signing**.
-   - В выпадающем списке **Team** выберите ваш Apple ID (**Personal Team**).
-   - Если Apple ID пожалуется на занятый Bundle Identifier `com.rasul.camlogger`, измените его на любой уникальный (например, `com.<ваше_имя>.camlogger`).
-4. Подключите **iPhone 13** к MacBook по кабелю, включите на iPhone *Настройки → Конфиденциальность и безопасность → Режим разработчика* и выберите iPhone 13 в верхней панели Xcode.
-5. Нажмите **Run (`Cmd+R`)**.
-6. При первом запуске на iPhone:
-   - Разрешите сертификат: *Настройки → Основные → VPN и управление устройством → Доверять*.
-   - При включении режима **«Водитель»** выберите разрешение геолокации **«Всегда»**, чтобы голосовые предупреждения работали поверх Яндекс Навигатора.
-
-> При бесплатном Apple ID профиль подписи действует **7 дней**; через неделю достаточно снова нажать `Cmd+R` в Xcode с подключённым iPhone 13.
-
----
-
-## Где забрать собранные точки
-
-На iPhone откройте стандартное приложение **«Файлы» → «На моём iPhone» → `CamLogger`**:
-- `speedcam.txt` — CSV в формате `IDX,X,Y,TYPE,SPEED,DIRTYPE,DIRECTION` для импорта в «Семь Дорог», Navitel, iGO.
-- `cameras.geojson` — сразу открывается на [geojson.io](https://geojson.io), в Яндекс Конструкторе карт, Google My Maps, OsmAnd.
-- `cameras.json` — полный JSON-журнал с полями точности и азимута.
-- Также внутри приложения в меню **«Точки»** есть кнопки **«GeoJSON»** и **«SpeedCam TXT»** для копирования в буфер обмена, кнопка **«Тест голоса»** и опция **«Учитывать камеры «в спину»»**.
