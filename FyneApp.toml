@@ -1,0 +1,8 @@
+Website = "https://github.com/rasul/cam-logger"
+
+[Details]
+Icon = "Icon.png"
+Name = "CamLogger"
+ID = "com.rasul.camlogger"
+Version = "0.1.0"
+Build = 2

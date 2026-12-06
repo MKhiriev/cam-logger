@@ -1,0 +1,5 @@
+*.app
+ios/build/
+ios/CamLogger/CamLogger
+ios/CamLogger.xcodeproj/xcuserdata/
+ios/CamLogger.xcodeproj/project.xcworkspace/xcuserdata/

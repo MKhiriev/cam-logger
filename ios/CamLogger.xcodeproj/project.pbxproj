@@ -1,0 +1,216 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		254BB84F1B1FD08900C56DE9 /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 254BB84E1B1FD08900C56DE9 /* Images.xcassets */; };
+		254BB8681B1FD16500C56DE9 /* CamLogger in Resources */ = {isa = PBXBuildFile; fileRef = 254BB8671B1FD16500C56DE9 /* CamLogger */; };
+		254BB8711B1FD16500C56DE9 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 254BB8701B1FD16500C56DE9 /* LaunchScreen.storyboard */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		254BB83E1B1FD08900C56DE9 /* CamLogger.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CamLogger.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		254BB8421B1FD08900C56DE9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		254BB84E1B1FD08900C56DE9 /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Images.xcassets; sourceTree = "<group>"; };
+		254BB8671B1FD16500C56DE9 /* CamLogger */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = CamLogger; sourceTree = "<group>"; };
+		254BB8701B1FD16500C56DE9 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		254BB8351B1FD08900C56DE9 = {
+			isa = PBXGroup;
+			children = (
+				254BB8401B1FD08900C56DE9 /* CamLogger */,
+				254BB83F1B1FD08900C56DE9 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		254BB83F1B1FD08900C56DE9 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				254BB83E1B1FD08900C56DE9 /* CamLogger.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		254BB8401B1FD08900C56DE9 /* CamLogger */ = {
+			isa = PBXGroup;
+			children = (
+				254BB8671B1FD16500C56DE9 /* CamLogger */,
+				254BB84E1B1FD08900C56DE9 /* Images.xcassets */,
+				254BB8701B1FD16500C56DE9 /* LaunchScreen.storyboard */,
+				254BB8421B1FD08900C56DE9 /* Info.plist */,
+			);
+			path = CamLogger;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		254BB83D1B1FD08900C56DE9 /* CamLogger */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 254BB8611B1FD08900C56DE9 /* Build configuration list for PBXNativeTarget "CamLogger" */;
+			buildPhases = (
+				254BB8991B1FD16500C56DE9 /* Build Go iOS Binary */,
+				254BB83C1B1FD08900C56DE9 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CamLogger;
+			productName = CamLogger;
+			productReference = 254BB83E1B1FD08900C56DE9 /* CamLogger.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		254BB8361B1FD08900C56DE9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					254BB83D1B1FD08900C56DE9 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 254BB8391B1FD08900C56DE9 /* Build configuration list for PBXProject "CamLogger" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ru;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ru,
+				en,
+				Base,
+			);
+			mainGroup = 254BB8351B1FD08900C56DE9;
+			productRefGroup = 254BB83F1B1FD08900C56DE9 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				254BB83D1B1FD08900C56DE9 /* CamLogger */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		254BB83C1B1FD08900C56DE9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				254BB84F1B1FD08900C56DE9 /* Images.xcassets in Resources */,
+				254BB8711B1FD16500C56DE9 /* LaunchScreen.storyboard in Resources */,
+				254BB8681B1FD16500C56DE9 /* CamLogger in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		254BB8991B1FD16500C56DE9 /* Build Go iOS Binary */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Go iOS Binary";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "set -euo pipefail\nexport PATH=\"/usr/local/go/bin:/opt/homebrew/bin:$PATH\"\ncd \"${PROJECT_DIR}/..\"\nSDK_NAME=\"${PLATFORM_NAME:-iphoneos}\"\nSDK_PATH=\"$(xcrun --sdk \"${SDK_NAME}\" --show-sdk-path)\"\nCLANG=\"$(xcrun --sdk \"${SDK_NAME}\" --find clang)\"\nif [[ \"${SDK_NAME}\" == \"iphonesimulator\" ]]; then\n  MIN_FLAG=\"-mios-simulator-version-min=15.0\"\nelse\n  MIN_FLAG=\"-miphoneos-version-min=15.0\"\nfi\nARCH=\"${CURRENT_ARCH:-arm64}\"\nif [[ \"$ARCH\" == \"undefined_arch\" || -z \"$ARCH\" ]]; then\n  ARCH=\"arm64\"\nfi\nCFLAGS=\"-isysroot ${SDK_PATH} ${MIN_FLAG} -arch ${ARCH}\"\nGOOS=ios GOARCH=\"${ARCH}\" CGO_ENABLED=1 CC=\"$CLANG\" CXX=\"${CLANG}++\" CGO_CFLAGS=\"$CFLAGS\" CGO_CXXFLAGS=\"$CFLAGS\" CGO_LDFLAGS=\"$CFLAGS\" go build -ldflags=\"-w\" -o \"${PROJECT_DIR}/CamLogger/CamLogger\" .\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		254BB8591B1FD08900C56DE9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_BITCODE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		254BB8601B1FD08900C56DE9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_BITCODE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		254BB8621B1FD08900C56DE9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = LN5886N7QZ;
+				INFOPLIST_FILE = CamLogger/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mkhiriev.camlogger;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		254BB8631B1FD08900C56DE9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = LN5886N7QZ;
+				INFOPLIST_FILE = CamLogger/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mkhiriev.camlogger;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		254BB8391B1FD08900C56DE9 /* Build configuration list for PBXProject "CamLogger" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				254BB8591B1FD08900C56DE9 /* Debug */,
+				254BB8601B1FD08900C56DE9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		254BB8611B1FD08900C56DE9 /* Build configuration list for PBXNativeTarget "CamLogger" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				254BB8621B1FD08900C56DE9 /* Debug */,
+				254BB8631B1FD08900C56DE9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 254BB8361B1FD08900C56DE9 /* Project object */;
+}
