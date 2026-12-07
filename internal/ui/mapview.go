@@ -9,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/rasul/cam-logger/internal/model"
@@ -20,6 +21,8 @@ const (
 	maxMapZoom      = 19
 	defaultMapZoom  = 17
 	markerHitRadius = 28.0 // logical dp touch radius for iPhone 13
+	minPinchSpanDP  = 12.0 // ignore sub-12dp two-finger noise to avoid unstable zoom spikes
+	scrollZoomScale = 0.015
 )
 
 var (
@@ -41,6 +44,14 @@ var (
 	colorArrowLine    = color.RGBA{R: 30, G: 41, B: 59, A: 230}
 )
 
+var (
+	_ fyne.Draggable   = (*MapView)(nil)
+	_ fyne.Tappable    = (*MapView)(nil)
+	_ fyne.Scrollable  = (*MapView)(nil)
+	_ mobile.Touchable = (*MapView)(nil)
+	_ mobile.Movable   = (*MapView)(nil)
+)
+
 // MapView is a touch-interactive offline-cached tile map showing GPS position,
 // live phone azimuth cone, and logged road cameras with directional FOV sectors.
 type MapView struct {
@@ -51,12 +62,23 @@ type MapView struct {
 	mu          sync.RWMutex
 	centerLat   float64
 	centerLon   float64
-	zoom        int
+	zoomFloat   float64
 	followGPS   bool
 	snap        model.SensorSnapshot
 	points      []model.CameraPoint
 	selectedID  string
 	logicalSize fyne.Size
+
+	hasTouchInput         bool
+	touches               map[int]fyne.Position
+	pinchInGesture        bool
+	pinchAnchorValid      bool
+	prevPinchMid          fyne.Position
+	prevPinchDist         float64
+	suppressNextTap       bool
+	inFyneDrag            bool
+	staleDragEnds         int
+	suppressDragUntilMove bool
 
 	onMarkerTap func(model.CameraPoint)
 	onState     func(follow bool, zoom int)
@@ -68,9 +90,10 @@ func NewMapView(cache *tiles.Cache) *MapView {
 		cache:       cache,
 		centerLat:   55.7558,
 		centerLon:   37.6173,
-		zoom:        defaultMapZoom,
+		zoomFloat:   float64(defaultMapZoom),
 		followGPS:   true,
 		logicalSize: fyne.NewSize(360, 360),
+		touches:     make(map[int]fyne.Position),
 	}
 	m.ExtendBaseWidget(m)
 	return m
@@ -123,7 +146,7 @@ func (m *MapView) CenterOnGPS() {
 		m.centerLat = m.snap.Latitude
 		m.centerLon = m.snap.Longitude
 	}
-	zoom := m.zoom
+	zoom := clampZoomInt(int(math.Round(m.zoomFloat)))
 	cb := m.onState
 	m.mu.Unlock()
 
@@ -139,7 +162,7 @@ func (m *MapView) PanTo(lat, lon float64) {
 	m.followGPS = false
 	m.centerLat = model.ClampLat(lat)
 	m.centerLon = model.NormalizeLon(lon)
-	zoom := m.zoom
+	zoom := clampZoomInt(int(math.Round(m.zoomFloat)))
 	cb := m.onState
 	m.mu.Unlock()
 
@@ -152,21 +175,17 @@ func (m *MapView) PanTo(lat, lon float64) {
 // ZoomDelta adjusts map zoom within [minMapZoom, maxMapZoom].
 func (m *MapView) ZoomDelta(delta int) {
 	m.mu.Lock()
-	next := m.zoom + delta
-	if next < minMapZoom {
-		next = minMapZoom
-	} else if next > maxMapZoom {
-		next = maxMapZoom
-	}
-	changed := next != m.zoom
-	m.zoom = next
+	next := clampZoomFloat(math.Round(m.zoomFloat) + float64(delta))
+	changed := math.Abs(next-m.zoomFloat) > 1e-9
+	m.zoomFloat = next
 	follow := m.followGPS
+	reportZoom := clampZoomInt(int(math.Round(next)))
 	cb := m.onState
 	m.mu.Unlock()
 
 	if changed {
 		if cb != nil {
-			cb(follow, next)
+			cb(follow, reportZoom)
 		}
 		m.Refresh()
 	}
@@ -176,25 +195,32 @@ func (m *MapView) ZoomDelta(delta int) {
 func (m *MapView) Viewport() (lat, lon float64, zoom int, follow bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.centerLat, m.centerLon, m.zoom, m.followGPS
+	return m.centerLat, m.centerLon, clampZoomInt(int(math.Round(m.zoomFloat))), m.followGPS
 }
 
 // Dragged implements fyne.Draggable to pan the map manually.
 func (m *MapView) Dragged(ev *fyne.DragEvent) {
 	m.mu.Lock()
-	px, py := model.LatLonToWorldPixel(m.centerLat, m.centerLon, m.zoom)
-	px -= float64(ev.Dragged.DX)
-	py -= float64(ev.Dragged.DY)
-	worldMax := model.TileSize * math.Exp2(float64(m.zoom))
+	if m.hasTouchInput && (m.pinchInGesture || len(m.touches) >= 2 || m.suppressDragUntilMove) {
+		m.mu.Unlock()
+		return
+	}
+	m.inFyneDrag = true
+
+	tileZoom, zoomFactor := zoomParts(m.zoomFloat)
+	px, py := model.LatLonToWorldPixel(m.centerLat, m.centerLon, tileZoom)
+	px -= float64(ev.Dragged.DX) / zoomFactor
+	py -= float64(ev.Dragged.DY) / zoomFactor
+	worldMax := model.TileSize * math.Exp2(float64(tileZoom))
 	if py < 0 {
 		py = 0
 	} else if py > worldMax {
 		py = worldMax
 	}
-	m.centerLat, m.centerLon = model.WorldPixelToLatLon(px, py, m.zoom)
+	m.centerLat, m.centerLon = model.WorldPixelToLatLon(px, py, tileZoom)
 	wasFollow := m.followGPS
 	m.followGPS = false
-	zoom := m.zoom
+	zoom := clampZoomInt(int(math.Round(m.zoomFloat)))
 	cb := m.onState
 	m.mu.Unlock()
 
@@ -205,10 +231,238 @@ func (m *MapView) Dragged(ev *fyne.DragEvent) {
 }
 
 // DragEnd implements fyne.Draggable.
-func (m *MapView) DragEnd() {}
+func (m *MapView) DragEnd() {
+	m.mu.Lock()
+	if m.staleDragEnds > 0 {
+		m.staleDragEnds--
+		m.mu.Unlock()
+		return
+	}
+	m.inFyneDrag = false
+	if m.hasTouchInput {
+		delete(m.touches, 0)
+		m.pinchAnchorValid = false
+		if len(m.touches) == 0 {
+			m.pinchInGesture = false
+			m.suppressDragUntilMove = false
+		}
+	}
+	m.mu.Unlock()
+}
+
+// Scrolled implements fyne.Scrollable to zoom in/out smoothly around the pointer on desktop.
+func (m *MapView) Scrolled(ev *fyne.ScrollEvent) {
+	if ev == nil || ev.Scrolled.DY == 0 {
+		return
+	}
+	m.mu.Lock()
+	changed, follow, reportZoom, cb := m.applyZoomAroundLocked(
+		m.zoomFloat+float64(ev.Scrolled.DY)*scrollZoomScale,
+		ev.Position,
+		ev.Position,
+		true,
+	)
+	m.mu.Unlock()
+
+	if cb != nil {
+		cb(follow, reportZoom)
+	}
+	if changed {
+		m.Refresh()
+	}
+}
+
+// TouchDown implements mobile.Touchable to track multi-finger pinch gestures.
+func (m *MapView) TouchDown(ev *mobile.TouchEvent) {
+	if ev == nil {
+		return
+	}
+	m.mu.Lock()
+	m.hasTouchInput = true
+	if ev.ID == 0 {
+		if m.inFyneDrag {
+			m.staleDragEnds++
+			m.inFyneDrag = false
+			m.suppressDragUntilMove = true
+		} else {
+			m.suppressDragUntilMove = false
+		}
+	}
+	m.touches[ev.ID] = ev.Position
+	if len(m.touches) >= 2 {
+		m.pinchInGesture = true
+		m.suppressNextTap = true
+		if mid, dist, ok := twoTouchSpan(m.touches); ok && dist >= minPinchSpanDP {
+			m.prevPinchMid = mid
+			m.prevPinchDist = dist
+			m.pinchAnchorValid = true
+		} else {
+			m.pinchAnchorValid = false
+		}
+	} else {
+		m.suppressNextTap = false
+		m.pinchAnchorValid = false
+	}
+	m.mu.Unlock()
+}
+
+// TouchMoved implements mobile.Movable to apply two-finger pinch zoom-in/zoom-out anchored at the midpoint.
+func (m *MapView) TouchMoved(ev *mobile.TouchEvent) {
+	if ev == nil {
+		return
+	}
+	var (
+		shouldNotify  bool
+		follow        bool
+		reportZoom    int
+		cb            func(bool, int)
+		shouldRefresh bool
+	)
+
+	m.mu.Lock()
+	if _, ok := m.touches[ev.ID]; !ok {
+		// On iOS, Fyne clears touchIDs on TypeEnd and reassigns a surviving finger to ID 0.
+		clear(m.touches)
+		m.touches[ev.ID] = ev.Position
+		m.pinchAnchorValid = false
+		m.suppressDragUntilMove = false
+		m.mu.Unlock()
+		return
+	}
+	if ev.ID == 0 {
+		m.suppressDragUntilMove = false
+	}
+	m.touches[ev.ID] = ev.Position
+
+	if len(m.touches) >= 2 {
+		m.pinchInGesture = true
+		m.suppressNextTap = true
+		if mid, dist, ok := twoTouchSpan(m.touches); ok && dist >= minPinchSpanDP {
+			if !m.pinchAnchorValid {
+				m.prevPinchMid = mid
+				m.prevPinchDist = dist
+				m.pinchAnchorValid = true
+			} else if ratio := dist / m.prevPinchDist; ratio < 0.4 || ratio > 2.5 {
+				// Reject single-frame span jumps caused by touch ID reassignment.
+				m.prevPinchMid = mid
+				m.prevPinchDist = dist
+			} else {
+				changed, f, z, stateCb := m.applyZoomAroundLocked(m.zoomFloat+math.Log2(ratio), m.prevPinchMid, mid, true)
+				m.prevPinchMid = mid
+				m.prevPinchDist = dist
+				if changed {
+					shouldRefresh = true
+					if stateCb != nil {
+						shouldNotify = true
+						follow = f
+						reportZoom = z
+						cb = stateCb
+					}
+				}
+			}
+		} else {
+			m.pinchAnchorValid = false
+		}
+	}
+	m.mu.Unlock()
+
+	if shouldNotify && cb != nil {
+		cb(follow, reportZoom)
+	}
+	if shouldRefresh {
+		m.Refresh()
+	}
+}
+
+// TouchUp implements mobile.Touchable.
+func (m *MapView) TouchUp(ev *mobile.TouchEvent) {
+	if ev == nil {
+		return
+	}
+	m.endTouch(ev.ID)
+}
+
+// TouchCancel implements mobile.Touchable.
+func (m *MapView) TouchCancel(ev *mobile.TouchEvent) {
+	if ev == nil {
+		return
+	}
+	m.endTouch(ev.ID)
+}
+
+func (m *MapView) endTouch(id int) {
+	m.mu.Lock()
+	if id == 0 && m.inFyneDrag {
+		// Fyne skips TouchUp(0) while dragging; receiving TouchUp(0) means finger 0
+		// already lifted and Darwin reassigned slot 0 to the remaining finger.
+		clear(m.touches)
+		m.inFyneDrag = false
+		m.staleDragEnds++
+	} else if _, ok := m.touches[id]; !ok {
+		clear(m.touches)
+	} else {
+		delete(m.touches, id)
+	}
+	m.pinchAnchorValid = false
+	if len(m.touches) == 0 {
+		m.pinchInGesture = false
+		m.suppressDragUntilMove = false
+	}
+	m.mu.Unlock()
+}
+
+func (m *MapView) applyZoomAroundLocked(nextZoom float64, oldAnchor, newAnchor fyne.Position, disableFollow bool) (changed bool, follow bool, reportZoom int, cb func(bool, int)) {
+	nextZoom = clampZoomFloat(nextZoom)
+	oldZoom := m.zoomFloat
+	zoomChanged := math.Abs(nextZoom-oldZoom) > 1e-6
+	panMoved := oldAnchor != newAnchor
+	if !zoomChanged && !panMoved {
+		return false, m.followGPS, clampZoomInt(int(math.Round(oldZoom))), nil
+	}
+
+	// Project through zoom 0 so anchor tracking stays exact across fractional zoom levels.
+	oldScale := math.Exp2(oldZoom)
+	newScale := math.Exp2(nextZoom)
+	halfW := float64(m.logicalSize.Width) / 2.0
+	halfH := float64(m.logicalSize.Height) / 2.0
+	if halfW > 0 && halfH > 0 {
+		cx0, cy0 := model.LatLonToWorldPixel(m.centerLat, m.centerLon, 0)
+		anchorWX := cx0 + (float64(oldAnchor.X)-halfW)/oldScale
+		anchorWY := cy0 + (float64(oldAnchor.Y)-halfH)/oldScale
+
+		newCX0 := anchorWX - (float64(newAnchor.X)-halfW)/newScale
+		newCY0 := anchorWY - (float64(newAnchor.Y)-halfH)/newScale
+		if newCY0 < 0 {
+			newCY0 = 0
+		} else if newCY0 > model.TileSize {
+			newCY0 = model.TileSize
+		}
+		m.centerLat, m.centerLon = model.WorldPixelToLatLon(newCX0, newCY0, 0)
+	}
+
+	m.zoomFloat = nextZoom
+	wasFollow := m.followGPS
+	if disableFollow {
+		m.followGPS = false
+	}
+	newReportZoom := clampZoomInt(int(math.Round(nextZoom)))
+	oldReportZoom := clampZoomInt(int(math.Round(oldZoom)))
+	if (wasFollow && !m.followGPS) || newReportZoom != oldReportZoom {
+		cb = m.onState
+	}
+	return true, m.followGPS, newReportZoom, cb
+}
 
 // Tapped implements fyne.Tappable to detect taps on logged camera markers.
 func (m *MapView) Tapped(ev *fyne.PointEvent) {
+	m.mu.Lock()
+	suppress := m.suppressNextTap
+	m.suppressNextTap = false
+	m.mu.Unlock()
+	if suppress {
+		return
+	}
+
 	pt, ok := m.HitTestMarker(ev.Position)
 	if !ok {
 		m.SetSelectedID("")
@@ -226,7 +480,7 @@ func (m *MapView) Tapped(ev *fyne.PointEvent) {
 // HitTestMarker finds the closest camera marker within touch radius of logical dp pos.
 func (m *MapView) HitTestMarker(pos fyne.Position) (model.CameraPoint, bool) {
 	m.mu.RLock()
-	cLat, cLon, zoom := m.centerLat, m.centerLon, m.zoom
+	cLat, cLon, zoomFloat := m.centerLat, m.centerLon, m.zoomFloat
 	size := m.logicalSize
 	pts := make([]model.CameraPoint, len(m.points))
 	copy(pts, m.points)
@@ -236,7 +490,8 @@ func (m *MapView) HitTestMarker(pos fyne.Position) (model.CameraPoint, bool) {
 		return model.CameraPoint{}, false
 	}
 
-	cx, cy := model.LatLonToWorldPixel(cLat, cLon, zoom)
+	tileZoom, zoomFactor := zoomParts(zoomFloat)
+	cx, cy := model.LatLonToWorldPixel(cLat, cLon, tileZoom)
 	halfW := float64(size.Width) / 2.0
 	halfH := float64(size.Height) / 2.0
 
@@ -245,9 +500,9 @@ func (m *MapView) HitTestMarker(pos fyne.Position) (model.CameraPoint, bool) {
 	found := false
 
 	for _, p := range pts {
-		px, py := model.LatLonToWorldPixel(p.Latitude, p.Longitude, zoom)
-		sx := halfW + (px - cx)
-		sy := halfH + (py - cy)
+		px, py := model.LatLonToWorldPixel(p.Latitude, p.Longitude, tileZoom)
+		sx := halfW + (px-cx)*zoomFactor
+		sy := halfH + (py-cy)*zoomFactor
 		d := math.Hypot(float64(pos.X)-sx, float64(pos.Y)-sy)
 		if d <= bestDist {
 			bestDist = d
@@ -304,7 +559,7 @@ func (r *mapRenderer) render(w, h int) image.Image {
 	r.mapView.mu.RLock()
 	cLat := r.mapView.centerLat
 	cLon := r.mapView.centerLon
-	zoom := r.mapView.zoom
+	zoomFloat := r.mapView.zoomFloat
 	snap := r.mapView.snap
 	selectedID := r.mapView.selectedID
 	logicalW := float64(r.mapView.logicalSize.Width)
@@ -338,30 +593,33 @@ func (r *mapRenderer) render(w, h int) image.Image {
 	buf := r.buf
 	fillRect(buf, colorMapBg)
 
-	worldCX, worldCY := model.LatLonToWorldPixel(cLat, cLon, zoom)
-	worldLeft := worldCX - float64(w)/(2.0*scale)
-	worldTop := worldCY - float64(h)/(2.0*scale)
-	worldRight := worldCX + float64(w)/(2.0*scale)
-	worldBottom := worldCY + float64(h)/(2.0*scale)
+	tileZoom, zoomFactor := zoomParts(zoomFloat)
+	effScale := scale * zoomFactor
+
+	worldCX, worldCY := model.LatLonToWorldPixel(cLat, cLon, tileZoom)
+	worldLeft := worldCX - float64(w)/(2.0*effScale)
+	worldTop := worldCY - float64(h)/(2.0*effScale)
+	worldRight := worldCX + float64(w)/(2.0*effScale)
+	worldBottom := worldCY + float64(h)/(2.0*effScale)
 
 	minTX := int(math.Floor(worldLeft / model.TileSize))
 	maxTX := int(math.Floor(worldRight / model.TileSize))
 	minTY := int(math.Floor(worldTop / model.TileSize))
 	maxTY := int(math.Floor(worldBottom / model.TileSize))
 
-	maxTileIdx := (1 << zoom) - 1
+	maxTileIdx := (1 << tileZoom) - 1
 	for ty := minTY; ty <= maxTY; ty++ {
 		if ty < 0 || ty > maxTileIdx {
 			continue
 		}
 		for tx := minTX; tx <= maxTX; tx++ {
-			dstX0 := int(math.Round((float64(tx)*model.TileSize - worldLeft) * scale))
-			dstY0 := int(math.Round((float64(ty)*model.TileSize - worldTop) * scale))
-			dstX1 := int(math.Round((float64(tx+1)*model.TileSize - worldLeft) * scale))
-			dstY1 := int(math.Round((float64(ty+1)*model.TileSize - worldTop) * scale))
+			dstX0 := int(math.Round((float64(tx)*model.TileSize - worldLeft) * effScale))
+			dstY0 := int(math.Round((float64(ty)*model.TileSize - worldTop) * effScale))
+			dstX1 := int(math.Round((float64(tx+1)*model.TileSize - worldLeft) * effScale))
+			dstY1 := int(math.Round((float64(ty+1)*model.TileSize - worldTop) * effScale))
 
 			if r.mapView.cache != nil {
-				if tileImg, ok := r.mapView.cache.GetTile(zoom, tx, ty); ok {
+				if tileImg, ok := r.mapView.cache.GetTile(tileZoom, tx, ty); ok {
 					blitScaledTile(buf, tileImg, dstX0, dstY0, dstX1, dstY1)
 					continue
 				}
@@ -372,16 +630,16 @@ func (r *mapRenderer) render(w, h int) image.Image {
 	}
 
 	toScreen := func(lat, lon float64) (float64, float64) {
-		px, py := model.LatLonToWorldPixel(lat, lon, zoom)
-		sx := float64(w)/2.0 + (px-worldCX)*scale
-		sy := float64(h)/2.0 + (py-worldCY)*scale
+		px, py := model.LatLonToWorldPixel(lat, lon, tileZoom)
+		sx := float64(w)/2.0 + (px-worldCX)*effScale
+		sy := float64(h)/2.0 + (py-worldCY)*effScale
 		return sx, sy
 	}
 
 	// Draw current GPS position, accuracy circle, and live YZ-plane heading cone.
 	if snap.HasLocation {
 		ux, uy := toScreen(snap.Latitude, snap.Longitude)
-		mpp := model.MetersPerPixel(snap.Latitude, zoom)
+		mpp := model.MetersPerPixel(snap.Latitude, tileZoom) / zoomFactor
 		if mpp > 0 && snap.HorizontalAccuracyM > 0 {
 			accRadius := (snap.HorizontalAccuracyM / mpp) * scale
 			if accRadius < 10*scale {
@@ -423,6 +681,52 @@ func (r *mapRenderer) render(w, h int) image.Image {
 	}
 
 	return buf
+}
+
+func clampZoomInt(z int) int {
+	if z < minMapZoom {
+		return minMapZoom
+	}
+	if z > maxMapZoom {
+		return maxMapZoom
+	}
+	return z
+}
+
+func clampZoomFloat(z float64) float64 {
+	if z < float64(minMapZoom) {
+		return float64(minMapZoom)
+	}
+	if z > float64(maxMapZoom) {
+		return float64(maxMapZoom)
+	}
+	return z
+}
+
+func zoomParts(zoomFloat float64) (tileZoom int, zoomFactor float64) {
+	clamped := clampZoomFloat(zoomFloat)
+	tileZoom = clampZoomInt(int(math.Round(clamped)))
+	zoomFactor = math.Exp2(clamped - float64(tileZoom))
+	return tileZoom, zoomFactor
+}
+
+func twoTouchSpan(touches map[int]fyne.Position) (mid fyne.Position, dist float64, ok bool) {
+	if len(touches) < 2 {
+		return fyne.Position{}, 0, false
+	}
+	idA, idB := math.MaxInt, math.MaxInt
+	for id := range touches {
+		if id < idA {
+			idB = idA
+			idA = id
+		} else if id < idB {
+			idB = id
+		}
+	}
+	pA, pB := touches[idA], touches[idB]
+	mid = fyne.NewPos((pA.X+pB.X)/2, (pA.Y+pB.Y)/2)
+	dist = math.Hypot(float64(pB.X-pA.X), float64(pB.Y-pA.Y))
+	return mid, dist, true
 }
 
 func markerColors(camType model.CameraType) (dot, cone color.RGBA) {
