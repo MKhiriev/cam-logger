@@ -39,6 +39,28 @@ func TestStoreAddDeleteUndoAndReload(t *testing.T) {
 		HeadingAccuracyDeg:  8.0,
 		CreatedAt:           time.Now().UTC(),
 	}
+	p3 := model.CameraPoint{
+		ID:                  "cam-3",
+		Type:                model.CameraDPS,
+		Latitude:            55.753,
+		Longitude:           37.620,
+		HorizontalAccuracyM: 6.0,
+		CameraAzimuthDeg:    270.0,
+		HeadingSource:       "true",
+		HeadingAccuracyDeg:  9.0,
+		CreatedAt:           time.Now().UTC(),
+	}
+	p4 := model.CameraPoint{
+		ID:                  "cam-4",
+		Type:                model.CameraParking,
+		Latitude:            55.754,
+		Longitude:           37.621,
+		HorizontalAccuracyM: 5.5,
+		CameraAzimuthDeg:    45.0,
+		HeadingSource:       "true",
+		HeadingAccuracyDeg:  7.0,
+		CreatedAt:           time.Now().UTC(),
+	}
 
 	if err := s.Add(p1); err != nil {
 		t.Fatalf("Add p1: %v", err)
@@ -46,13 +68,19 @@ func TestStoreAddDeleteUndoAndReload(t *testing.T) {
 	if err := s.Add(p2); err != nil {
 		t.Fatalf("Add p2: %v", err)
 	}
-
-	total, marking, speed := s.Counts()
-	if total != 2 || marking != 1 || speed != 1 {
-		t.Fatalf("unexpected counts: total=%d marking=%d speed=%d", total, marking, speed)
+	if err := s.Add(p3); err != nil {
+		t.Fatalf("Add p3: %v", err)
+	}
+	if err := s.Add(p4); err != nil {
+		t.Fatalf("Add p4: %v", err)
 	}
 
-	// Verify JSON, GeoJSON, and SpeedCam TXT files exist and contain both points.
+	counts := s.Counts()
+	if counts.Total != 4 || counts.Marking != 1 || counts.Speed != 1 || counts.DPS != 1 || counts.Parking != 1 {
+		t.Fatalf("unexpected counts: %+v", counts)
+	}
+
+	// Verify JSON, GeoJSON, and SpeedCam TXT files exist and contain all points.
 	jsonPath, geoPath, speedCamPath := s.Paths()
 	if _, err := os.Stat(jsonPath); err != nil {
 		t.Fatalf("missing json file: %v", err)
@@ -61,7 +89,8 @@ func TestStoreAddDeleteUndoAndReload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("missing geojson file: %v", err)
 	}
-	if !strings.Contains(string(geoRaw), "cam-1") || !strings.Contains(string(geoRaw), "cam-2") {
+	if !strings.Contains(string(geoRaw), "cam-1") || !strings.Contains(string(geoRaw), "cam-2") ||
+		!strings.Contains(string(geoRaw), "cam-3") || !strings.Contains(string(geoRaw), "cam-4") {
 		t.Fatalf("geojson missing expected IDs: %s", string(geoRaw))
 	}
 	speedCamRaw, err := os.ReadFile(speedCamPath)
@@ -70,7 +99,9 @@ func TestStoreAddDeleteUndoAndReload(t *testing.T) {
 	}
 	if !strings.Contains(string(speedCamRaw), "IDX,X,Y,TYPE,SPEED,DIRTYPE,DIRECTION") ||
 		!strings.Contains(string(speedCamRaw), "1,37.618000,55.751000,3,0,1,90") ||
-		!strings.Contains(string(speedCamRaw), "2,37.619000,55.752000,1,60,1,180") {
+		!strings.Contains(string(speedCamRaw), "2,37.619000,55.752000,1,60,1,180") ||
+		!strings.Contains(string(speedCamRaw), "3,37.620000,55.753000,5,0,1,270") ||
+		!strings.Contains(string(speedCamRaw), "4,37.621000,55.754000,7,0,1,45") {
 		t.Fatalf("unexpected speedcam.txt contents:\n%s", string(speedCamRaw))
 	}
 
@@ -79,8 +110,8 @@ func TestStoreAddDeleteUndoAndReload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload NewStore: %v", err)
 	}
-	if len(s2.All()) != 2 {
-		t.Fatalf("reloaded %d points, want 2", len(s2.All()))
+	if len(s2.All()) != 4 {
+		t.Fatalf("reloaded %d points, want 4", len(s2.All()))
 	}
 
 	// Delete p1 by ID (simulates tapping marker on map and confirming delete).
@@ -88,17 +119,17 @@ func TestStoreAddDeleteUndoAndReload(t *testing.T) {
 	if err != nil || !deleted {
 		t.Fatalf("DeleteByID failed: deleted=%v err=%v", deleted, err)
 	}
-	if got := s2.All(); len(got) != 1 || got[0].ID != "cam-2" {
+	if got := s2.All(); len(got) != 3 || got[0].ID != "cam-2" {
 		t.Fatalf("after DeleteByID got %+v", got)
 	}
 
 	// Undo last remaining item.
 	removed, err := s2.UndoLast()
-	if err != nil || removed == nil || removed.ID != "cam-2" {
+	if err != nil || removed == nil || removed.ID != "cam-4" {
 		t.Fatalf("UndoLast failed: removed=%+v err=%v", removed, err)
 	}
-	if len(s2.All()) != 0 {
-		t.Fatalf("expected 0 points after undo")
+	if len(s2.All()) != 2 {
+		t.Fatalf("expected 2 points after undo")
 	}
 
 	// Ensure no leftover temp files remain.

@@ -116,3 +116,45 @@ func TestDetectorRearFacingToggleAndHysteresis(t *testing.T) {
 		t.Fatalf("expected re-armed alert after leaving reset radius, got %+v", ev)
 	}
 }
+
+func TestDetectorDPSAndParkingAlerts(t *testing.T) {
+	det := NewDetector(DefaultConfig())
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+
+	pts := []model.CameraPoint{
+		{
+			ID:               "dps-1",
+			Type:             model.CameraDPS,
+			Latitude:         55.7525,
+			Longitude:        37.6180,
+			CameraAzimuthDeg: 180.0,
+			HeadingSource:    "true",
+		},
+		{
+			ID:               "park-1",
+			Type:             model.CameraParking,
+			Latitude:         55.7530,
+			Longitude:        37.6180,
+			CameraAzimuthDeg: 180.0,
+			HeadingSource:    "true",
+		},
+	}
+
+	snap := model.SensorSnapshot{
+		Latitude:    55.7510,
+		Longitude:   37.6180,
+		GPSCourse:   0.0,
+		HasLocation: true,
+	}
+
+	events := det.Evaluate(snap, pts, now)
+	if len(events) != 2 {
+		t.Fatalf("expected 2 alerts, got %d: %+v", len(events), events)
+	}
+	if !strings.Contains(events[0].MessageRU, "Пост ДПС") {
+		t.Errorf("expected DPS post alert first, got %q", events[0].MessageRU)
+	}
+	if !strings.Contains(events[1].MessageRU, "Камера на парковку") {
+		t.Errorf("expected parking camera alert second, got %q", events[1].MessageRU)
+	}
+}

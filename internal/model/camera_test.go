@@ -125,12 +125,28 @@ func TestBuildSpeedCamTXTAndGeodesy(t *testing.T) {
 			CameraAzimuthDeg: 90.0,
 			HeadingSource:    "unavailable",
 		},
+		{
+			ID:               "c3",
+			Type:             CameraDPS,
+			Latitude:         55.753000,
+			Longitude:        37.620000,
+			CameraAzimuthDeg: 180.0,
+			HeadingSource:    "true",
+		},
+		{
+			ID:               "c4",
+			Type:             CameraParking,
+			Latitude:         55.754000,
+			Longitude:        37.621000,
+			CameraAzimuthDeg: 270.0,
+			HeadingSource:    "magnetic",
+		},
 	}
 
 	txt := string(BuildSpeedCamTXT(pts, 60))
 	lines := strings.Split(strings.TrimSpace(txt), "\n")
-	if len(lines) != 3 {
-		t.Fatalf("expected header + 2 rows, got %d:\n%s", len(lines), txt)
+	if len(lines) != 5 {
+		t.Fatalf("expected header + 4 rows, got %d:\n%s", len(lines), txt)
 	}
 	if lines[0] != "IDX,X,Y,TYPE,SPEED,DIRTYPE,DIRECTION" {
 		t.Errorf("unexpected header: %q", lines[0])
@@ -140,6 +156,12 @@ func TestBuildSpeedCamTXTAndGeodesy(t *testing.T) {
 	}
 	if lines[2] != "2,37.619000,55.752000,3,0,0,0" {
 		t.Errorf("unexpected row 2: %q", lines[2])
+	}
+	if lines[3] != "3,37.620000,55.753000,5,0,1,180" {
+		t.Errorf("unexpected row 3: %q", lines[3])
+	}
+	if lines[4] != "4,37.621000,55.754000,7,0,1,270" {
+		t.Errorf("unexpected row 4: %q", lines[4])
 	}
 
 	// ~111.19 km per degree latitude -> ~111.2m for 0.001 deg north.
@@ -153,5 +175,26 @@ func TestBuildSpeedCamTXTAndGeodesy(t *testing.T) {
 	}
 	if AngleDiffDegrees(350, 10) != 20 {
 		t.Errorf("expected angle diff 20, got %v", AngleDiffDegrees(350, 10))
+	}
+}
+
+func TestCameraTypeLabels(t *testing.T) {
+	cases := []struct {
+		typ   CameraType
+		label string
+		short string
+	}{
+		{CameraMarking, "Камера на разметку", "Разметка"},
+		{CameraSpeed, "Камера на скорость", "Скорость"},
+		{CameraDPS, "Пост ДПС", "Пост ДПС"},
+		{CameraParking, "Камера на парковку", "Парковка"},
+	}
+	for _, tc := range cases {
+		if got := tc.typ.LabelRU(); got != tc.label {
+			t.Errorf("%q.LabelRU() = %q, want %q", tc.typ, got, tc.label)
+		}
+		if got := tc.typ.ShortLabelRU(); got != tc.short {
+			t.Errorf("%q.ShortLabelRU() = %q, want %q", tc.typ, got, tc.short)
+		}
 	}
 }

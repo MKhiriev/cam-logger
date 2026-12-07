@@ -28,10 +28,14 @@ var (
 	colorUserDot      = color.RGBA{R: 26, G: 115, B: 232, A: 255}
 	colorUserAccuracy = color.RGBA{R: 26, G: 115, B: 232, A: 38}
 	colorUserCone     = color.RGBA{R: 26, G: 115, B: 232, A: 85}
-	colorMarking      = color.RGBA{R: 245, G: 130, B: 18, A: 255}
-	colorMarkingCone  = color.RGBA{R: 245, G: 130, B: 18, A: 110}
+	colorMarking      = color.RGBA{R: 217, G: 119, B: 6, A: 255}
+	colorMarkingCone  = color.RGBA{R: 217, G: 119, B: 6, A: 110}
 	colorSpeed        = color.RGBA{R: 220, G: 38, B: 38, A: 255}
 	colorSpeedCone    = color.RGBA{R: 220, G: 38, B: 38, A: 110}
+	colorDPS          = color.RGBA{R: 30, G: 58, B: 138, A: 255}
+	colorDPSCone      = color.RGBA{R: 30, G: 58, B: 138, A: 110}
+	colorParking      = color.RGBA{R: 14, G: 116, B: 144, A: 255}
+	colorParkingCone  = color.RGBA{R: 14, G: 116, B: 144, A: 110}
 	colorSelectedHalo = color.RGBA{R: 14, G: 165, B: 233, A: 220}
 	colorWhite        = color.RGBA{R: 255, G: 255, B: 255, A: 255}
 	colorArrowLine    = color.RGBA{R: 30, G: 41, B: 59, A: 230}
@@ -404,12 +408,7 @@ func (r *mapRenderer) render(w, h int) image.Image {
 			continue
 		}
 
-		dotColor := colorSpeed
-		coneColor := colorSpeedCone
-		if p.Type == model.CameraMarking {
-			dotColor = colorMarking
-			coneColor = colorMarkingCone
-		}
+		dotColor, coneColor := markerColors(p.Type)
 
 		if p.HeadingSource != "unavailable" {
 			fillWedge(buf, mx, my, 40*scale, p.CameraAzimuthDeg, 28.0, coneColor)
@@ -424,6 +423,19 @@ func (r *mapRenderer) render(w, h int) image.Image {
 	}
 
 	return buf
+}
+
+func markerColors(camType model.CameraType) (dot, cone color.RGBA) {
+	switch camType {
+	case model.CameraMarking:
+		return colorMarking, colorMarkingCone
+	case model.CameraDPS:
+		return colorDPS, colorDPSCone
+	case model.CameraParking:
+		return colorParking, colorParkingCone
+	default:
+		return colorSpeed, colorSpeedCone
+	}
 }
 
 func azimuthVector(deg float64) (dx, dy float64) {

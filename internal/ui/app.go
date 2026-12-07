@@ -208,19 +208,31 @@ func (c *Controller) buildUI() {
 		},
 	)
 
-	// Primary action buttons for one-handed walking capture.
-	markingBtn := makeTallButton("Камера на разметку", widget.WarningImportance, func() {
+	// Primary action buttons for one-handed walking capture, color-matched to map markers.
+	markingBtn := makeColoredTallButton("Камера на разметку", colorMarking, func() {
 		c.recordCamera(model.CameraMarking)
 	})
-	speedBtn := makeTallButton("Камера на скорость", widget.DangerImportance, func() {
+	speedBtn := makeColoredTallButton("Камера на скорость", colorSpeed, func() {
 		c.recordCamera(model.CameraSpeed)
 	})
+	dpsBtn := makeColoredTallButton("Пост ДПС", colorDPS, func() {
+		c.recordCamera(model.CameraDPS)
+	})
+	parkingBtn := makeColoredTallButton("Камера на парковку", colorParking, func() {
+		c.recordCamera(model.CameraParking)
+	})
+
+	actionsGrid := container.NewGridWithColumns(2,
+		markingBtn,
+		speedBtn,
+		dpsBtn,
+		parkingBtn,
+	)
 
 	bottomPanel := container.NewVBox(
 		widget.NewSeparator(),
 		c.statusLabel,
-		markingBtn,
-		speedBtn,
+		actionsGrid,
 	)
 
 	c.refreshCounts()
@@ -229,13 +241,41 @@ func (c *Controller) buildUI() {
 	c.window.SetContent(root)
 }
 
-func makeTallButton(label string, imp widget.Importance, onTap func()) fyne.CanvasObject {
+type buttonColorTheme struct {
+	fyne.Theme
+	bg color.Color
+	fg color.Color
+}
+
+func (t *buttonColorTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	switch n {
+	case theme.ColorNamePrimary:
+		return t.bg
+	case theme.ColorNameForegroundOnPrimary:
+		return t.fg
+	}
+	return t.Theme.Color(n, v)
+}
+
+func makeColoredTallButton(label string, bg color.Color, onTap func()) fyne.CanvasObject {
 	btn := widget.NewButton(label, onTap)
-	btn.Importance = imp
+	btn.Importance = widget.HighImportance
 	// Enforce 64 dp touch height for one-handed walking taps on iPhone 13.
 	spacer := canvas.NewRectangle(color.Transparent)
 	spacer.SetMinSize(fyne.NewSize(0, 64))
-	return container.NewStack(spacer, btn)
+
+	base := theme.Current()
+	if base == nil {
+		base = theme.DefaultTheme()
+	}
+	return container.NewThemeOverride(
+		container.NewStack(spacer, btn),
+		&buttonColorTheme{
+			Theme: base,
+			bg:    bg,
+			fg:    colorWhite,
+		},
+	)
 }
 
 func (c *Controller) onSensorUpdate(snap model.SensorSnapshot) {
@@ -314,8 +354,8 @@ func (c *Controller) recordCamera(camType model.CameraType) {
 }
 
 func (c *Controller) refreshCounts() {
-	total, marking, speed := c.store.Counts()
-	c.listBtn.SetText(fmt.Sprintf("Точки: %d (Р:%d С:%d)", total, marking, speed))
+	counts := c.store.Counts()
+	c.listBtn.SetText(fmt.Sprintf("Точки: %d", counts.Total))
 }
 
 func (c *Controller) toggleDriverMode() {
@@ -371,7 +411,7 @@ func (c *Controller) showDeleteMarkerDialog(pt model.CameraPoint) {
 	info.Wrapping = fyne.TextWrapWord
 
 	d := dialog.NewCustomConfirm(
-		"Точка камеры",
+		"Точка на карте",
 		"Удалить точку",
 		"Закрыть",
 		info,
@@ -460,9 +500,14 @@ func (c *Controller) showPointsAndExportDialog() {
 	summary.Wrapping = fyne.TextWrapWord
 	updateSummary := func() {
 		tileCount, tileBytes := c.cache.DiskUsage()
+		counts := c.store.Counts()
 		summary.SetText(fmt.Sprintf(
-			"Записано камер: %d\nТайлов в офлайн-кеше: %d (%.1f МБ)\nФайлы (в приложении «Файлы»):\n• %s  • %s  • %s",
-			len(pts),
+			"Записано точек: %d (Разметка: %d, Скорость: %d, Пост ДПС: %d, Парковка: %d)\nТайлов в офлайн-кеше: %d (%.1f МБ)\nФайлы (в приложении «Файлы»):\n• %s  • %s  • %s",
+			counts.Total,
+			counts.Marking,
+			counts.Speed,
+			counts.DPS,
+			counts.Parking,
 			tileCount,
 			float64(tileBytes)/(1024*1024),
 			filepath.Base(jsonPath),

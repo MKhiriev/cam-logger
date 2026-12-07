@@ -37,8 +37,28 @@ func TestMapViewHitTestAndPan(t *testing.T) {
 		HeadingAccuracyDeg: 5,
 		CreatedAt:          time.Now().UTC(),
 	}
+	pDPS := model.CameraPoint{
+		ID:                 "cam-dps",
+		Type:               model.CameraDPS,
+		Latitude:           55.7559,
+		Longitude:          37.6175,
+		CameraAzimuthDeg:   270,
+		HeadingSource:      "true",
+		HeadingAccuracyDeg: 5,
+		CreatedAt:          time.Now().UTC(),
+	}
+	pParking := model.CameraPoint{
+		ID:                 "cam-parking",
+		Type:               model.CameraParking,
+		Latitude:           55.7557,
+		Longitude:          37.6171,
+		CameraAzimuthDeg:   135,
+		HeadingSource:      "true",
+		HeadingAccuracyDeg: 5,
+		CreatedAt:          time.Now().UTC(),
+	}
 	mv.PanTo(p1.Latitude, p1.Longitude)
-	mv.SetPoints([]model.CameraPoint{pFar, p1})
+	mv.SetPoints([]model.CameraPoint{pFar, pDPS, pParking, p1})
 
 	var tappedID string
 	mv.SetCallbacks(func(pt model.CameraPoint) {
@@ -72,5 +92,25 @@ func TestMapViewHitTestAndPan(t *testing.T) {
 	img := r.(*mapRenderer).render(600, 600)
 	if img.Bounds().Dx() != 600 || img.Bounds().Dy() != 600 {
 		t.Fatalf("unexpected rendered bounds: %+v", img.Bounds())
+	}
+
+	// Verify all four camera types map to distinct dot and cone colors.
+	types := []model.CameraType{
+		model.CameraMarking,
+		model.CameraSpeed,
+		model.CameraDPS,
+		model.CameraParking,
+	}
+	seenDots := make(map[[4]uint8]model.CameraType)
+	for _, tp := range types {
+		dot, cone := markerColors(tp)
+		key := [4]uint8{dot.R, dot.G, dot.B, dot.A}
+		if prev, dup := seenDots[key]; dup {
+			t.Fatalf("duplicate marker color for %s and %s: %+v", prev, tp, dot)
+		}
+		seenDots[key] = tp
+		if cone.A == 0 {
+			t.Fatalf("expected visible cone alpha for %s", tp)
+		}
 	}
 }

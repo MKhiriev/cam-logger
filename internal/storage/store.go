@@ -142,21 +142,35 @@ func (s *Store) All() []model.CameraPoint {
 	return out
 }
 
-// Counts returns total, marking, and speed point counts.
-func (s *Store) Counts() (total, marking, speed int) {
+// TypeCounts summarizes stored point counts overall and by camera type.
+type TypeCounts struct {
+	Total   int
+	Marking int
+	Speed   int
+	DPS     int
+	Parking int
+}
+
+// Counts returns total and per-type stored point counts.
+func (s *Store) Counts() TypeCounts {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	total = len(s.points)
+	var counts TypeCounts
+	counts.Total = len(s.points)
 	for _, p := range s.points {
 		switch p.Type {
 		case model.CameraMarking:
-			marking++
+			counts.Marking++
 		case model.CameraSpeed:
-			speed++
+			counts.Speed++
+		case model.CameraDPS:
+			counts.DPS++
+		case model.CameraParking:
+			counts.Parking++
 		}
 	}
-	return total, marking, speed
+	return counts
 }
 
 // GeoJSONBytes returns the current FeatureCollection formatted as indented JSON.

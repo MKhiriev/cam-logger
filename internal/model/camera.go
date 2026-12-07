@@ -16,6 +16,8 @@ type CameraType string
 const (
 	CameraMarking CameraType = "marking"
 	CameraSpeed   CameraType = "speed"
+	CameraDPS     CameraType = "dps"
+	CameraParking CameraType = "parking"
 )
 
 // LabelRU returns a human-readable Russian title for the camera type.
@@ -25,6 +27,10 @@ func (t CameraType) LabelRU() string {
 		return "Камера на разметку"
 	case CameraSpeed:
 		return "Камера на скорость"
+	case CameraDPS:
+		return "Пост ДПС"
+	case CameraParking:
+		return "Камера на парковку"
 	default:
 		return string(t)
 	}
@@ -37,6 +43,10 @@ func (t CameraType) ShortLabelRU() string {
 		return "Разметка"
 	case CameraSpeed:
 		return "Скорость"
+	case CameraDPS:
+		return "Пост ДПС"
+	case CameraParking:
+		return "Парковка"
 	default:
 		return string(t)
 	}
@@ -263,10 +273,18 @@ func BuildSpeedCamTXT(points []CameraPoint, defaultSpeedKMH int) []byte {
 	var b strings.Builder
 	b.WriteString("IDX,X,Y,TYPE,SPEED,DIRTYPE,DIRECTION\n")
 	for i, p := range points {
+		// Standard iGO/Navitel/7Ways type codes: 1=speed, 3=red-light/marking, 5=mobile/DPS post, 7=lane/parking.
 		camType := 1
 		speed := defaultSpeedKMH
-		if p.Type == CameraMarking {
+		switch p.Type {
+		case CameraMarking:
 			camType = 3
+			speed = 0
+		case CameraDPS:
+			camType = 5
+			speed = 0
+		case CameraParking:
+			camType = 7
 			speed = 0
 		}
 		dirType := 1
